@@ -62,3 +62,11 @@ php bin/import.php scheduled "/private/scheduled.csv" 2026-01-01 2026-12-31
 - Compare a client across one billing cycle and one full day across SDRs before switching reporting sources. The dashboard does not yet reproduce Tableau-specific bubble/color thresholds, click actions, or an independently verified adjusted balance.
 
 Run the importer regression and report checks with `python3 tests/check.py` (set `PHP_BIN` if the PHP CLI is outside PATH).
+
+## XAMPP developer setup
+
+Open the app on localhost and choose **Import VanillaSoft exports**. Paste the local export folder path. Setup creates the database and opens Caller Summary on the latest activity day. The browser setup accepts requests only from the local computer. Keep exports outside htdocs. The Apache .htaccess rule blocks direct database downloads when overrides are enabled; for shared hosting put GSREPORTS_DB outside the document root.
+
+The same setup page saves the three stable Google Sheets links in the local database. Private links and source data stay outside Git. For private sheets supply a current Google Sheets read-only OAuth access token via GSREPORTS_GOOGLE_TOKEN in the importing process. Set up token renewal in the scheduler before enabling unattended refresh. Alternatively import exported CSVs using the commands above. Run php bin/refresh-sheets.php to refresh all three saved sources atomically. Access from ChatGPT does not grant XAMPP a Google login.
+
+For custom SQL reports, events holds one history event per campaign and ID; contacts holds snapshot contact IDs. sheet_rows retains source reference rows as JSON with row_number and warning. Normalized clients, callers and contracts support joins. Rows with unreadable fields or duplicate keys are retained for review and excluded from normalized totals (first valid row wins). Inspect SELECT source,row_number,warning FROM sheet_rows WHERE warning IS NOT NULL before using contract totals. Import aliases to map filename tokens onto client names. Start from dailyFacts in app/reports.php for client/caller/day activity and labor.

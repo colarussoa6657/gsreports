@@ -1,0 +1,3 @@
+<FilesMatch "\.(sqlite(?:3)?(?:-(?:shm|wal|journal))?|bundle)$">
+    Require all denied
+</FilesMatch>

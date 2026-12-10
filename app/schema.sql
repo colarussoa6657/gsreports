@@ -28,3 +28,8 @@ CREATE TABLE IF NOT EXISTS time_entries (
 );
 CREATE INDEX IF NOT EXISTS time_dates ON time_entries(day,client,caller);
 CREATE TABLE IF NOT EXISTS coverage (kind TEXT PRIMARY KEY, first TEXT, last TEXT);
+CREATE TABLE IF NOT EXISTS sheet_rows (
+ source TEXT, row_number INTEGER, data TEXT NOT NULL, warning TEXT,
+ PRIMARY KEY(source,row_number)
+);
+CREATE TABLE IF NOT EXISTS sheet_sources (source TEXT PRIMARY KEY, url TEXT NOT NULL);

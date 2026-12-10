@@ -1,9 +1,20 @@
 <?php
 declare(strict_types=1);
 
+function databasePath(): string
+{
+    return getenv('GSREPORTS_DB') ?: dirname(__DIR__) . '/var/reporting.sqlite';
+}
+
+function localSetup(): bool
+{
+    return in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1','::1'], true)
+        && in_array(strtolower(parse_url('http://'.($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST) ?: ''), ['localhost','127.0.0.1','[::1]'], true);
+}
+
 function database(bool $create = false): PDO
 {
-    $path = getenv('GSREPORTS_DB') ?: dirname(__DIR__) . '/var/reporting.sqlite';
+    $path = databasePath();
     if (!$create && !is_file($path)) {
         throw new RuntimeException('Run the importer first.');
     }

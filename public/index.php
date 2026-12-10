@@ -35,7 +35,7 @@ function cards(array $items): void {
 }
 function guardedMetrics(array $r,bool $actual,bool $scheduled,bool $history): array {
     $m=metrics($r,$actual,$scheduled);
-    if (!$history) foreach (['events','deliveries','hpd','dials','dph'] as $k) $m[$k]=null;
+    if (!$history) foreach (['deliveries','hpd','dials','dph'] as $k) $m[$k]=null;
     return $m;
 }
 $views=['summary'=>'Caller Summary','performance'=>'Caller Performance','trends'=>'Monthly Trends','clients'=>'Client Overview'];
@@ -52,11 +52,16 @@ try {
     $db=database(); $report=loadReport($db,$view,$from,$to,$filters); extract($report,EXTR_SKIP);
 } catch (Throwable $e) {
     $error=$e instanceof InvalidArgumentException ? $e->getMessage() : 'Reporting data unavailable. Check the database path and run the importer.';
+    if (!class_exists('PDO') || !in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+        $error='PHP needs the PDO SQLite driver. In XAMPP, enable extension=pdo_sqlite in Apache’s PHP configuration and restart Apache.';
+    } elseif (!is_file(databasePath())) {
+        $error='Load your first VanillaSoft export to create the reporting database.';
+    }
     http_response_code($e instanceof InvalidArgumentException?400:503);
 }
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=esc($views[$view])?> · GenSales</title><link rel="stylesheet" href="report.css"></head><body>
 <header><b>GenSales</b><span>Reporting</span></header><nav><?php foreach($views as $id=>$label): ?><a <?= $id===$view?'aria-current="page"':'' ?> href="?<?=esc(http_build_query(array_filter(array_merge($filters,['view'=>$id,'from'=>$from,'to'=>$to]),fn($v)=>$v!=='')))?>"><?=esc($label)?></a><?php endforeach ?></nav>
-<main><h1><?=esc($views[$view])?></h1><?php if ($error): ?><p role="alert"><?=esc($error)?></p><?php else: ?>
+<main><h1><?=esc($views[$view])?></h1><?php if (localSetup()): ?><p><a href="import.php">Import VanillaSoft exports</a></p><?php endif ?><?php if ($error): ?><p role="alert"><?=esc($error)?></p><?php else: ?>
 <form method="get"><input type="hidden" name="view" value="<?=esc($view)?>"><?php
 filterBox('manager','Account manager',choices(array_column($clients,'manager')));
 filterBox('status','Client status',choices(array_column($clients,'status')));
@@ -76,6 +81,17 @@ if (!$actual && $view!=='clients') echo '<p class="notice">Actual hours are unav
 if ($all['missing_dial'] || $all['missing_delivery']) echo '<p class="notice">Unclassified activity: '.fmt($all['missing_dial']).' records need a dial rule and '.fmt($all['missing_delivery']).' need a deliverable rule. Affected totals show a dash.</p>';
 if (!$history && $allowed) echo '<p class="notice">Some selected clients have no linked activity snapshot. Check campaign aliases and export coverage.</p>';
 $metricHeaders=['Hours worked','Deliverables','Hours / deliverable','Dials','Dials / hour','Activity records'];
+if ($view==='summary') {
+    $q=$db->prepare('SELECT COALESCE(a.client,e.campaign) client,e.caller,e.code,COUNT(*) n FROM events e LEFT JOIN aliases a ON a.campaign=e.campaign WHERE e.day BETWEEN ? AND ? GROUP BY 1,2,3');
+    $q->execute([$from,$to]);
+    $outcomes=[];
+    foreach ($q as $row) {
+        $id=$row['caller'];
+        if (!isset($allowed[$row['client']]) || !selected(['caller'=>$id,'caller_status'=>$callers[$id]['status']??''],$filters,['caller','caller_status'])) continue;
+        $code=$row['code'];
+        $outcomes[$code]=($outcomes[$code]??0)+$row['n'];
+    }
+}
 if ($callerView) {
     cards(array_combine($metricHeaders,metricCells($total)));
     $rows=[]; $points=[];
@@ -83,6 +99,11 @@ if ($callerView) {
         uasort($byCaller,fn($a,$b)=>$b['events']<=>$a['events']);
         foreach ($byCaller as $id=>$r) $rows[]=array_merge([$labels[$id]?:'Unassigned'],metricCells(guardedMetrics($r,$actual,$scheduled,(bool)$history)));
         table(array_merge(['Caller'],$metricHeaders),$rows);
+        arsort($outcomes);
+        echo '<h2>Recorded outcomes</h2>';
+        $detail=[];
+        foreach ($outcomes as $code=>$n) $detail[]=[$code===''?'(blank)':$code,fmt($n)];
+        table(['VanillaSoft result code','Activity records'],$detail);
     } else {
         foreach ($byCaller as $id=>$r) {
             $m=guardedMetrics($r,$actual,$scheduled,(bool)$history);
